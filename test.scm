@@ -1286,6 +1286,23 @@ b") 3))
 (let loop ((i 0)) (when (< i 20000) (hash-table-delete! lf-big-h i) (loop (+ i 1))))
 (test-case "deleting everything" (= (hash-table-count lf-big-h) 0))
 
+; identifiers may start with any R5RS initial character
+;----------------------
+(define (== a b) (equal? a b))
+(define $1 1) (define $ 2) (define *lx-count* 3) (define <lx-tag> 4) (define ... 5)
+(define (->lx-str n) (number->string n)) (define -lx 6) (define !lx 7) (define %lx 8)
+(define &lx 9) (define :lx 10) (define ^lx 11) (define ~lx 12) (define ?lx 13) (define /lx 14)
+(test-case "identifiers starting with punctuation"
+    (and (== '(1) '(1)) (= $1 1) (= $ 2) (= *lx-count* 3) (= <lx-tag> 4) (= ... 5)
+         (equal? (->lx-str 15) "15") (= -lx 6) (= !lx 7) (= %lx 8) (= &lx 9) (= :lx 10)
+         (= ^lx 11) (= ~lx 12) (= ?lx 13) (= /lx 14)))
+(test-case "punctuation symbols as data"
+    (and (equal? (map symbol->string '(== $1 ->x ... + -)) '("==" "$1" "->x" "..." "+" "-"))
+         (symbol? '<=) (symbol? '=>)))
+(test-case "operators and signed numbers still lex"
+    (and (= (- 4) -4) (= (+ -5 +5) 0) (= (- 1 -.5) 1.5) (= .5 0.5) (= 0x1F 31)
+         (<= 1 1) (>= 2 1) (equal? (map + '(1 2) '(3 4)) '(4 6)) (equal? '(a . b) (cons 'a 'b))))
+
 ; report test results
 ;----------------------
 (test-end)

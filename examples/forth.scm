@@ -6,16 +6,14 @@
 ;
 ; Run:  ./skeme examples/forth.scm
 ;
-; Style notes (Skeme quirks this file works around):
-;  * Skeme compiles in a single pass: a global must exist before anything
-;    refers to it, so helpers come first and exec-tokens is forward-declared.
-;  * Skeme's tail calls only reuse the frame when caller and callee take the
-;    same number of arguments. Every function in the interpreter's main loop
-;    (exec-tokens, exec-token, step-*) therefore takes exactly one argument,
-;    the remaining token list, so a Forth program of any length runs in
-;    constant stack. Only Forth word *calls* nest.
-;  * No `let`: a Skeme closure that calls something and then reads a captured
-;    variable loses its upvalues. Global state plus small helpers avoids it.
+; Design notes:
+;  * The interpreter's main loop (exec-tokens, exec-token, step-*) is all
+;    tail calls, so a Forth program of any length runs in constant stack.
+;    Only Forth word *calls* nest.
+;  * The forward declarations (tokenize-from, exec-tokens) and the global
+;    state with small helpers date from older Skeme versions, which needed
+;    them: Skeme now resolves calls to globals when they run, and its
+;    closures keep their captured variables, so neither is required today.
 
 (load "stdlib.scm")
 

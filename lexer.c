@@ -258,6 +258,49 @@ int isToken(const char *s)
 }
 
 //------------------------
+// true if c can continue an identifier: any R5RS "subsequent" character,
+// e.g. call/cc, string=?, list->string
+//------------------------
+static int is_subsequent(int c)
+{
+    return c != EOF && c != 0 && (isalnum(c) || strchr("_?-!><*/=+.:%&^~$@", c));
+}
+
+//------------------------
+// match an identifier or keyword whose first character, c, was read.
+// The one-character operators + - * / < > = are returned as themselves,
+// as the parser expects.
+//------------------------
+static int getSymbol(SKState* pSK, int c)
+{
+    char buf[BUF_SIZE], *p = buf;
+
+    do {
+        if (p < buf + BUF_SIZE - 1)
+            *p++ = c;
+    } while (is_subsequent(c = getch(pSK)));
+
+    // put back the last character!
+    ungetch(pSK, c);
+
+    // be sure to null terminate the string
+    *p = 0;
+
+    // always populate yylval.word with the matched lexeme
+    strncpy(pSK->yylval.word, buf, BUF_SIZE - 1);
+    pSK->yylval.word[BUF_SIZE - 1] = '\0';
+
+    if (buf[1] == 0 && strchr("+-*/<>=", buf[0]))
+        return buf[0];
+
+    int token = isToken(buf);
+    if (token)
+        return token;
+
+    return ID;
+}
+
+//------------------------
 // discard input to EOL
 //------------------------
 void skipToEOL(SKState* pSK)
@@ -293,7 +336,7 @@ int getNumber(SKState* pSK)
         c = getch(pSK);
     }
 
-	if (c == '$' || (c == '0' && (follow(pSK, 'X', TRUE, FALSE) || follow(pSK, 'x', TRUE, FALSE))))
+	if (c == '0' && (follow(pSK, 'X', TRUE, FALSE) || follow(pSK, 'x', TRUE, FALSE)))
 		base = 16;
 	else
 		ungetch(pSK, c);
@@ -541,18 +584,23 @@ yylex01:
         return getString(pSK, '"');
     }
 
-	// look for a number value
-	if (isdigit(c) || c == '-' || c == '+' || c == '$' || c == '.')
+	// look for a number value, or an identifier that starts with + - or .
+	if (isdigit(c) || c == '-' || c == '+' || c == '.')
 	{
         if (c == '-' || c == '+' || c == '.')
         {
             int n = getch(pSK);
             ungetch(pSK, n);
 
-            // a lone '.' is the dotted-pair token; '.5' is a number.
-            // '-' or '+' starts a number before a digit, '$' or '.' (e.g. -.5)
-            if (!isdigit(n) && (c == '.' || (n != '$' && n != '.')))
+            // '.5' is a number; '-' or '+' starts a number before a digit
+            // or '.' (e.g. -.5). Otherwise, before another identifier
+            // character it starts an identifier (->x, -foo, ...); alone it
+            // is an operator, or for '.' the dotted-pair token.
+            if (!isdigit(n) && (c == '.' || n != '.'))
             {
+                if (is_subsequent(n))
+                    return getSymbol(pSK, c);
+
                 pSK->yylval.word[0] = c; pSK->yylval.word[1] = 0;
                 return c;
             }
@@ -639,36 +687,10 @@ yylex01:
         }
     }
 
-    // look for start of a token (identifiers starting with # like #t, #f)
-    if (c == '#' || isalpha(c) || c == '_')
-    {
-        char buf[BUF_SIZE], *p = buf;
-
-        // after the first character, an identifier can contain any R5RS
-        // "subsequent" character, e.g. call/cc, string=?, list->string
-        do {
-            if (p < buf + BUF_SIZE - 1)
-                *p++ = c;
-        } while ((c=getch(pSK)) != EOF && (isalnum(c) || (c != 0 && strchr("_?-!><*/=+.:%&^~$@", c))));
-        
-        // put back the last character!
-        ungetch(pSK, c);
-
-        // be sure to null terminate the string
-        *p = 0;
-
-        // always populate yylval.word with the matched lexeme
-        strncpy(pSK->yylval.word, buf, BUF_SIZE - 1);
-        pSK->yylval.word[BUF_SIZE - 1] = '\0';
-
-        int token = isToken(buf);
-        if (token)
-        {
-            return token;
-        }
-        
-        return ID;
-    }
+    // look for start of a token: an identifier (R5RS initial characters,
+    // e.g. ==, $x, *count*, <tag>) or #t, #f
+    if (c == '#' || c == '_' || isalpha(c) || (c != EOF && c != 0 && strchr("!$%&*/:<=>?^~", c)))
+        return getSymbol(pSK, c);
 
     // track line numbers
     if (c == '\n')
@@ -689,34 +711,6 @@ yylex01:
             return DONE;
 
         goto yylex01;
-    }
-
-    // handle two-character tokens
-    switch (c)
-    {
-    case '<':
-        if (follow(pSK, '=', TRUE, FALSE))
-        {
-			strcpy(pSK->yylval.word, "<=");
-            return ID;
-        }
-        break;
-
-    case '>':
-        if (follow(pSK, '=', TRUE, FALSE))
-        {
-            strcpy(pSK->yylval.word, ">=");
-            return ID;
-        }
-        break;
-
-    case '=':
-        if (follow(pSK, '>', TRUE, FALSE))
-        {
-            strcpy(pSK->yylval.word, "=>");     // cond's (test => receiver)
-            return ID;
-        }
-        break;
     }
 
     // return single character tokens
