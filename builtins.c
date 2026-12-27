@@ -97,12 +97,12 @@ static int sk_gc_stressp(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
 
     if (g_bGCStress)
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -113,13 +113,13 @@ static int sk_nullp(SKState *pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     if (IS_NIL(obj))
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -130,14 +130,14 @@ static int sk_eqp(SKState *pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj2 = vm_pop(&pSK->vm);
     Object* obj1 = vm_pop(&pSK->vm);
 
     if (obj1 == obj2)
-        bool = MAKE_TRUE();     // symbols are interned, so this covers them
+        flag = MAKE_TRUE();     // symbols are interned, so this covers them
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -203,13 +203,13 @@ static int sk_numberp(SKState *pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     if (IS_NUM(obj))
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -220,13 +220,13 @@ static int sk_booleanp(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
     
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     if (obj && IS_BOOL(obj))
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -320,13 +320,13 @@ static int sk_pairp(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
     
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     if (obj && IS_OBJ(obj) && OBJ_TYPE(obj) == OBJ_PAIR)
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -357,13 +357,13 @@ static int sk_not(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     if (IS_BOOL(obj) && IS_FALSE(obj))
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -652,13 +652,13 @@ static int sk_stringp(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     if (obj && IS_OBJ(obj) && OBJ_TYPE(obj) == OBJ_STRING)
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -718,13 +718,13 @@ static int sk_listp(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
 
     // check for proper list (nil or chain of pairs ending in nil)
     if (obj == NULL)
     {
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
     }
     else
     {
@@ -748,10 +748,10 @@ static int sk_listp(SKState* pSK)
             }
         }
         if (is_list)
-            bool = MAKE_TRUE();
+            flag = MAKE_TRUE();
     }
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -794,13 +794,13 @@ static int sk_zerop(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = MAKE_FALSE();   // default to false
+    Object* flag = MAKE_FALSE();   // default to false
     Object* obj = vm_pop(&pSK->vm);
     
     if (obj && IS_NUM(obj) && AS_NUM(obj) == 0)
-        bool = MAKE_TRUE();
+        flag = MAKE_TRUE();
     
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 
@@ -811,13 +811,13 @@ int sk_atomp(SKState* pSK)
 {
     if (!pSK) return SK_FALSE;
 
-    Object* bool = vm_newBoolean(&pSK->vm, TRUE);   // default to true
+    Object* flag = vm_newBoolean(&pSK->vm, TRUE);   // default to true
     Object* obj = vm_pop(&pSK->vm);
     
     if (IS_NIL(obj) || (IS_OBJ(obj) && OBJ_TYPE(obj) == OBJ_PAIR))
-        bool = MAKE_FALSE();
+        flag = MAKE_FALSE();
 
-    vm_push(&pSK->vm, bool);
+    vm_push(&pSK->vm, flag);
     return SK_TRUE;
 }
 

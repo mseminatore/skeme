@@ -24,7 +24,7 @@
 (define (test-case name test-fn)
   (display (string-append "\t" (number->string (+ 1 test_count)) " test case: " TERM_MAGENTA name "..."))
   (if test-fn (display test-pass-msg) (test-report-error))
-;  (newline)
+  (newline)
   (set! test_count (+ 1 test_count))
   (not (not test-fn))
 )
