@@ -1306,6 +1306,54 @@ b") 3))
     (and (= #xFF 255) (= #xff 255) (= #X10 16) (= #x-1A -26) (= #b101 5) (= #b-11 -3)
          (= #o17 15) (= #d42 42) (= #d1.5 1.5) (equal? '(#x10 #b11) '(16 3))))
 
+; define-syntax and syntax-rules
+;----------------------
+(define-syntax m-swap! (syntax-rules () ((_ a b) (let ((tmp a)) (set! a b) (set! b tmp)))))
+(define m-x 1) (define m-y 2) (m-swap! m-x m-y)
+(test-case "syntax-rules swap!" (equal? (list m-x m-y) '(2 1)))
+(define tmp 'a) (define m-other 'b) (m-swap! tmp m-other)
+(test-case "a template's own binding does not capture" (equal? (list tmp m-other) '(b a)))
+(define-syntax m-or
+  (syntax-rules ()
+    ((_) #f)
+    ((_ e) e)
+    ((_ e r ...) (let ((t e)) (if t t (m-or r ...))))))
+(define t 5)
+(test-case "recursive macro with several rules" (equal? (list (m-or) (m-or 3) (m-or #f t) (m-or #f #f 7)) '(#f 3 5 7)))
+(define-syntax m-let
+  (syntax-rules () ((_ ((n v) ...) body ...) ((lambda (n ...) body ...) v ...))))
+(test-case "ellipsis over pairs" (= (m-let ((p 1) (q 2)) (+ p q)) 3))
+(define-syntax m-for
+  (syntax-rules (in from to)
+    ((_ x in lst body ...) (map (lambda (x) body ...) lst))
+    ((_ x from a to b) (iota (+ (- b a) 1) a))))
+(test-case "literals pick the rule" (and (equal? (m-for e in '(1 2 3) (* e e)) '(1 4 9)) (equal? (m-for i from 3 to 5) '(3 4 5))))
+(define-syntax m-flat (syntax-rules () ((_ (a ...) ...) '(a ... ...))))
+(test-case "nested ellipses flatten" (equal? (m-flat (1 2) (3) (4 5)) '(1 2 3 4 5)))
+(define-syntax m-tail (syntax-rules () ((_ a ... b c) '((a ...) b c))))
+(test-case "patterns after an ellipsis" (equal? (m-tail 1 2 3 4) '((1 2) 3 4)))
+(define-syntax m-dot (syntax-rules () ((_ a . r) '(a r))))
+(test-case "dotted pattern" (equal? (m-dot 1 2 3) '(1 (2 3))))
+(define-syntax m-vec (syntax-rules () ((_ #(a ...)) #(a ... end))))
+(test-case "vector pattern and template" (equal? (m-vec #(1 2)) #(1 2 end)))
+(define-syntax m-esc (syntax-rules () ((_ a) '(a (... ...)))))
+(test-case "(... ...) escapes the ellipsis" (equal? (m-esc 1) '(1 ...)))
+(define-syntax m-ell (syntax-rules ::: () ((_ a :::) '(a ::: ...))))
+(test-case "custom ellipsis" (equal? (m-ell 1 2) '(1 2 ...)))
+(define-syntax m-id (syntax-rules () ((_ x) x)))
+(test-case "data through a macro"
+    (equal? (list (m-id 5) (m-id "s") (m-id #\c) (m-id 1.5) (m-id 'sym) (m-id '(1 . 2)) (m-id `(1 ,(+ 1 1))))
+            '(5 "s" #\c 1.5 sym (1 . 2) (1 2))))
+(define-syntax m-while
+  (syntax-rules () ((_ c body ...) (let lp () (when c body ... (lp))))))
+(define m-n 0) (m-while (< m-n 20000) (set! m-n (+ m-n 1)))
+(test-case "macro expanding to a loop" (= m-n 20000))
+(define (m-deep lst) (m-or (null? lst) (m-deep (cdr lst))))
+(test-case "tail call through a macro" (m-deep (iota 50000)))
+(define (m-shadow m-id) m-id)
+(test-case "a local variable shadows a macro" (= (m-shadow 7) 7))
+(test-case "eval expands macros" (equal? (eval '(m-flat (1) (2 3))) '(1 2 3)))
+
 ; report test results
 ;----------------------
 (test-end)

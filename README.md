@@ -26,6 +26,8 @@ This project uses many of the parsing methods I learned from [Jack Crenshaw](htt
 - **Bytecode VM** — compiled to bytecode (using computed gotos on GCC/Clang, and function pointer tables on MSVC)
 - **Garbage collection** — tri-color mark-sweep GC with automatic thresholds
 - **First-class functions** — lambdas, closures with captured upvalues, higher-order functions
+- **Macros** — `define-syntax` with `syntax-rules` (ellipses, literals, vector and
+  dotted patterns), expanded at compile time
 - **Numeric types** — integers and floats with tagged pointer representation
 - **String interning** — strings are interned to avoid duplicates and for fast equality checks
 - **REPL** — interactive read-eval-print loop with terminal colored output
@@ -157,6 +159,39 @@ The following functions are implemented natively in C:
 
 **Introspection:** `typeof`, `disasm`, `gc`, `gc-stats`, `mem-allocated`,
 `getenv`, `command-line`, `pwd`
+
+## Macros
+
+`define-syntax` with `syntax-rules` defines macros, which are expanded as
+they are compiled:
+
+```scheme
+(define-syntax swap!
+  (syntax-rules ()
+    ((_ a b) (let ((tmp a)) (set! a b) (set! b tmp)))))
+
+(define-syntax my-or
+  (syntax-rules ()
+    ((_) #f)
+    ((_ e) e)
+    ((_ e r ...) (let ((t e)) (if t t (my-or r ...))))))
+```
+
+Patterns support literals, `_`, nested ellipses (including patterns after an
+ellipsis, `(a ... b c)`, and dotted tails), and vectors; templates support
+ellipses, `(... ...)` for a literal ellipsis, and a custom ellipsis name
+(`(syntax-rules ::: () ...)`).
+
+Names a template binds itself (`lambda` and `define` formals, `let`, `let*`,
+`letrec` and `do` variables, named-`let` names) are renamed in each expansion,
+so a macro's temporaries never capture names in the code passed to it, as
+`tmp` above. Other names in a template mean whatever they mean where the macro
+is used. A macro must be defined before it is used; a macro that expands into
+`define` works at top level but not as an internal define in a body.
+`let-syntax` and `letrec-syntax` are not supported.
+
+See [examples/ukanren.scm](examples/ukanren.scm) for microKanren and
+miniKanren (`fresh`, `conde`, `run`, `run*`) written with macros.
 
 ## Extending Skeme
 

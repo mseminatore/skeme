@@ -22,7 +22,7 @@ include_directories(${PROJECT_SOURCE_DIR})
 #add_subdirectory(./hash ./lib)
 
 # add the executable
-add_executable(skeme main.c parser.c lexer.c vm.c builtins.c io.c platform.c error.c sk.c modules.c mod_math.c)
+add_executable(skeme main.c parser.c lexer.c vm.c builtins.c io.c platform.c error.c sk.c modules.c mod_math.c macro.c)
 add_subdirectory(${PROJECT_SOURCE_DIR}/hash)
 
 # skeme's tables never own their keys or values (the GC does), so freeing
@@ -55,6 +55,7 @@ add_executable(skeme_tests
     sk.c
     modules.c
     mod_math.c
+    macro.c
 )
 target_compile_definitions(skeme_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(skeme_tests PRIVATE ht testy)

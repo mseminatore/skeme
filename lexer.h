@@ -87,6 +87,7 @@ int pop_file_stack(SKState* pSK);
 int sk_reading_string(SKState* pSK);
 
 int yylex(SKState* pSK);
+int isToken(const char *s);
 void LOG(const char *fmt, ...);
 void yyerror(SKState* pSK, const char*);
 

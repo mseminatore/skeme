@@ -2208,7 +2208,7 @@ static int sk_write_line(SKState* pSK)
 // Returns a Scheme Object* (not pushed onto VM stack).
 // The caller is responsible for GC-protecting the result.
 //-----------------------------------------------
-static Object* sk_read_datum(SKState* pSK, int tok)
+Object* sk_read_datum(SKState* pSK, int tok)
 {
     switch (tok)
     {

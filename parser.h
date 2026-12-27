@@ -116,6 +116,11 @@ struct SKState
     // Closure upvalue tracking (used during parsing)
     ParseUpvalue upvalues[MAX_UPVALUES];  // upvalues captured by current lambda
     int upvalue_count;                     // number of upvalues captured
+
+    // syntax-rules macros (see macro.c)
+    int macro_count;                // macros defined; the table is the global <macros>
+    int macro_expansions;           // expansions in the current top-level form
+    int macro_gensym;               // counter for renaming names a template binds
 };
 
 //-----------------

@@ -12,6 +12,7 @@
 #include <ctype.h>
 #include "parser.h"
 #include "modules.h"
+#include "macro.h"
 #include "term_colors.h"
 
 #define LOOKAHEAD   (pSK->lookahead)
@@ -1780,6 +1781,30 @@ static void replay_start(SKState* pSK, TokenReplay* replay, int depth_before)
 }
 
 //-----------------------------------------------
+// If LOOKAHEAD, just after a '(', is the keyword of a macro (and not a
+// local variable of that name), replace the use with its expansion, and
+// return 1. The expansion's tokens continue the form after its '('.
+//-----------------------------------------------
+static int expand_macro_use(SKState* pSK)
+{
+    if (LOOKAHEAD != ID || !pSK->macro_count)
+        return 0;
+
+    int scope_depth = -1;
+    Object* local = vm_get_local_var_ex(&pSK->vm, pSK->yylval.word, &scope_depth);
+    if (local && IS_NUM(local))
+        return 0;
+
+    Object* spec = sk_macro_lookup(pSK, pSK->yylval.word);
+    if (!spec)
+        return 0;
+
+    int depth_before = pSK->paren_depth;    // the keyword adds no depth
+    replay_start(pSK, sk_macro_expand(pSK, spec), depth_before);
+    return 1;
+}
+
+//-----------------------------------------------
 // Internal definitions. A body that starts with defines,
 //   (define (f x) (define a 1) (define (g y) (+ a y)) (g x))
 // compiles like letrec* over the rest of the body,
@@ -2667,6 +2692,21 @@ static int expr(SKState* pSK)
     {
         match(pSK, '(');
 
+        // a macro use compiles as its expansion, which may be another
+        // macro use; define-syntax defines a macro
+        for (;;)
+        {
+            if (LOOKAHEAD == ID && !strcmp(pSK->yylval.word, "define-syntax"))
+            {
+                sk_define_syntax(pSK);      // reads the form through its ')'
+                vm_emit_push_object(&pSK->vm, MAKE_UNSPEC());
+                LOOKAHEAD = ')';
+                goto close_form;
+            }
+            if (!expand_macro_use(pSK))
+                break;
+        }
+
         switch (LOOKAHEAD)
         {
         case DEFINE:
@@ -2908,6 +2948,7 @@ static int expr(SKState* pSK)
             break;
         }
 
+close_form:
         match(pSK, ')');
     }
     else
@@ -2998,6 +3039,7 @@ int yyparse(SKState *pSK)
         pSK->echo_form = (pSK->eval_input == NULL && pSK->yyin == stdin);
 
         pSK->define_name = NULL;
+        pSK->macro_expansions = 0;
         expr(pSK);
 
         int dropped = (pSK->err_count != errors_before);

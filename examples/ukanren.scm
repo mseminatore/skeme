@@ -4,15 +4,12 @@
 ;
 ; Run:  ./skeme examples/ukanren.scm
 ;
-; Style notes (Skeme quirks this file works around):
-;  * Skeme has no macros, so the paper's Zzz, conj+, disj+, fresh and run
-;    macros become procedures: zzz takes a thunk that makes the goal, conj+
-;    and disj+ take any number of goals, and fresh is written as nested
-;    call/fresh. Wrap every recursive call to a relation in zzz, or the
-;    goal recurses forever while being built.
-;  * take is tail-recursive (accumulate, then reverse): a non-tail version
-;    recurses once per answer and overflows the VM stack after a few
-;    thousand answers.
+;  The paper's Zzz, conj+ and disj+ macros are here, with the usual
+;  miniKanren fresh, conde, run and run* on top of them. conj+ and disj+
+;  delay each goal (Zzz), so recursive relations need no explicit delay.
+;
+;  take is tail-recursive (accumulate, then reverse): a non-tail version
+;  recurses once per answer and overflows the VM stack after a few thousand.
 
 ;; ---- variables and substitutions ----
 
@@ -81,17 +78,34 @@
 
 (define empty-state (cons '() 0))
 
-;; ---- the paper's macros, as procedures ----
+;; ---- the paper's macros ----
 
-; (zzz (lambda () goal)): delay building goal until the stream is pulled
-(define (zzz make-goal)
-  (lambda (s/c) (lambda () ((make-goal) s/c))))
+; delay building goal g until the stream is pulled (inverse-eta)
+(define-syntax Zzz
+  (syntax-rules ()
+    ((_ g) (lambda (s/c) (lambda () (g s/c))))))
 
-(define (conj+ g . gs)
-  (if (null? gs) g (conj g (apply conj+ gs))))
+(define-syntax conj+
+  (syntax-rules ()
+    ((_ g) (Zzz g))
+    ((_ g0 g ...) (conj (Zzz g0) (conj+ g ...)))))
 
-(define (disj+ g . gs)
-  (if (null? gs) g (disj g (apply disj+ gs))))
+(define-syntax disj+
+  (syntax-rules ()
+    ((_ g) (Zzz g))
+    ((_ g0 g ...) (disj (Zzz g0) (disj+ g ...)))))
+
+;; ---- miniKanren ----
+
+(define-syntax conde
+  (syntax-rules ()
+    ((_ (g0 g ...) ...) (disj+ (conj+ g0 g ...) ...))))
+
+(define-syntax fresh
+  (syntax-rules ()
+    ((_ () g0 g ...) (conj+ g0 g ...))
+    ((_ (x0 x ...) g0 g ...)
+     (call/fresh (lambda (x0) (fresh (x ...) g0 g ...))))))
 
 ;; ---- running and reifying ----
 
@@ -128,33 +142,38 @@
   (let ((v (walk* (var 0) (car s/c))))
     (walk* v (reify-s v '()))))
 
-; (run n (lambda (q) goal)): up to n answers for q (all of them if n is #f)
-(define (run n f)
-  (map reify-1st (take n ((call/fresh f) empty-state))))
+; (run n (q) goal ...): up to n answers for q (all of them if n is #f)
+(define-syntax run
+  (syntax-rules ()
+    ((_ n (q) g0 g ...)
+     (map reify-1st (take n ((fresh (q) g0 g ...) empty-state))))))
+
+; (run* (q) goal ...): every answer for q
+(define-syntax run*
+  (syntax-rules ()
+    ((_ (q) g0 g ...) (run #f (q) g0 g ...))))
 
 ;; ---- example relations ----
 
-(define (fives x) (disj (== x 5) (zzz (lambda () (fives x)))))
-(define (sixes x) (disj (== x 6) (zzz (lambda () (sixes x)))))
+(define (fives x) (disj+ (== x 5) (fives x)))
+(define (sixes x) (disj+ (== x 6) (sixes x)))
 
 ; l appended to s is out
 (define (appendo l s out)
-  (disj
-    (conj (== '() l) (== s out))
-    (call/fresh (lambda (a)
-      (call/fresh (lambda (d)
-        (call/fresh (lambda (res)
-          (conj+ (== (cons a d) l)
-                 (== (cons a res) out)
-                 (zzz (lambda () (appendo d s res))))))))))))
+  (conde
+    ((== '() l) (== s out))
+    ((fresh (a d res)
+       (== `(,a . ,d) l)
+       (== `(,a . ,res) out)
+       (appendo d s res)))))
 
 ; x is an element of l
 (define (membero x l)
-  (call/fresh (lambda (a)
-    (call/fresh (lambda (d)
-      (conj (== (cons a d) l)
-            (disj (== x a)
-                  (zzz (lambda () (membero x d))))))))))
+  (fresh (a d)
+    (== `(,a . ,d) l)
+    (conde
+      ((== x a))
+      ((membero x d)))))
 
 ;; ---- demos ----
 
@@ -162,29 +181,25 @@
   (display label) (display " => ") (display v) (newline))
 
 (show "(== q 5)"
-      (run #f (lambda (q) (== q 5))))
+      (run* (q) (== q 5)))
 
 (show "q is 5 or 6, forever (first 6)"
-      (run 6 (lambda (q) (disj (fives q) (sixes q)))))
+      (run 6 (q) (disj+ (fives q) (sixes q))))
 
 (show "a fresh variable"
-      (run #f (lambda (q) (call/fresh (lambda (x) (== q (list x x)))))))
+      (run* (q) (fresh (x) (== q (list x x)))))
 
 (show "(appendo '(1 2) '(3 4) q)"
-      (run #f (lambda (q) (appendo '(1 2) '(3 4) q))))
+      (run* (q) (appendo '(1 2) '(3 4) q)))
 
 (show "(appendo q '(4) '(1 2 3 4))"
-      (run #f (lambda (q) (appendo q '(4) '(1 2 3 4)))))
+      (run* (q) (appendo q '(4) '(1 2 3 4))))
 
 (show "every x, y with (appendo x y '(1 2 3))"
-      (run #f (lambda (q)
-        (call/fresh (lambda (x)
-          (call/fresh (lambda (y)
-            (conj (== q (list x y))
-                  (appendo x y '(1 2 3))))))))))
+      (run* (q) (fresh (x y) (== q (list x y)) (appendo x y '(1 2 3)))))
 
 (show "members of (a b c) that are also in (c d a)"
-      (run #f (lambda (q) (conj (membero q '(a b c)) (membero q '(c d a))))))
+      (run* (q) (membero q '(a b c)) (membero q '(c d a))))
 
 (show "count of 20000 answers from fives/sixes"
-      (length (run 20000 (lambda (q) (disj (fives q) (sixes q))))))
+      (length (run 20000 (q) (disj+ (fives q) (sixes q)))))
