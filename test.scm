@@ -1302,6 +1302,9 @@ b") 3))
 (test-case "operators and signed numbers still lex"
     (and (= (- 4) -4) (= (+ -5 +5) 0) (= (- 1 -.5) 1.5) (= .5 0.5) (= 0x1F 31)
          (<= 1 1) (>= 2 1) (equal? (map + '(1 2) '(3 4)) '(4 6)) (equal? '(a . b) (cons 'a 'b))))
+(test-case "radix prefixes #x #b #o #d"
+    (and (= #xFF 255) (= #xff 255) (= #X10 16) (= #x-1A -26) (= #b101 5) (= #b-11 -3)
+         (= #o17 15) (= #d42 42) (= #d1.5 1.5) (equal? '(#x10 #b11) '(16 3))))
 
 ; report test results
 ;----------------------

@@ -301,6 +301,58 @@ static int getSymbol(SKState* pSK, int c)
 }
 
 //------------------------
+// match a number with a radix prefix, after its '#' and radix letter r
+// (x, b, o or d, in either case): #xFF, #b-101, #d1.5. Anything else
+// starting #x... is an identifier, as it was before radix prefixes.
+//------------------------
+static int getRadixNumber(SKState* pSK, int r)
+{
+    char buf[BUF_SIZE], *p = buf;
+    int c;
+
+    *p++ = '#';
+    *p++ = (char)r;
+    while (is_subsequent(c = getch(pSK)))
+        if (p < buf + BUF_SIZE - 1)
+            *p++ = c;
+    ungetch(pSK, c);
+    *p = 0;
+
+    strncpy(pSK->yylval.word, buf, BUF_SIZE - 1);
+    pSK->yylval.word[BUF_SIZE - 1] = '\0';
+
+    const char* digits = buf + 2;
+    int base = tolower(r) == 'x' ? 16 : tolower(r) == 'b' ? 2 : tolower(r) == 'o' ? 8 : 10;
+    const char* first = (*digits == '+' || *digits == '-') ? digits + 1 : digits;
+    char* end;
+
+    if (*first == 0 || (base != 10 && !isalnum((unsigned char)*first)))
+        return ID;
+
+    long ival = strtol(digits, &end, base);
+    if (*end == 0)
+    {
+        pSK->yylval.ival = (int)ival;
+        return NUMBER;
+    }
+
+    if (base == 10 && first[strspn(first, "0123456789.eE+-")] == 0)
+    {
+        double fval = strtod(digits, &end);
+        if (*end == 0)
+        {
+            pSK->yylval.fval = (float)fval;
+            return FLOAT;
+        }
+    }
+
+    // #x1G, #b102: a radix prefix with digits that do not fit it
+    if (isdigit((unsigned char)*first) || base == 16)
+        yyerror(pSK, "malformed number");
+    return ID;
+}
+
+//------------------------
 // discard input to EOL
 //------------------------
 void skipToEOL(SKState* pSK)
@@ -679,6 +731,11 @@ yylex01:
         {
             strcpy(pSK->yylval.word, "#(");
             return VECTOR_OPEN;     // a vector literal, #(a b c)
+        }
+        else if (next != EOF && next != 0 && strchr("xXbBoOdD", next))
+        {
+            // a number with a radix prefix: #xFF, #b101, #o17, #d10, #x-1A
+            return getRadixNumber(pSK, next);
         }
         else
         {
